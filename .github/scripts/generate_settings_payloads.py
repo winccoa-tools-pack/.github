@@ -18,6 +18,8 @@ Output files (all written to *repo_root*):
     repo_patch.json          – PATCH /repos/{owner}/{repo}
     topics.json              – PUT  /repos/{owner}/{repo}/topics
     security.json            – vulnerability alerts / automated fixes
+    actions_payload.json     – PUT  /repos/{owner}/{repo}/actions/permissions (optional)
+    workflow_payload.json    – PUT  /repos/{owner}/{repo}/actions/permissions/workflow (optional)
     ruleset_payloads/*.json  – POST|PUT /repos/{owner}/{repo}/rulesets
 """
 
@@ -142,6 +144,36 @@ def main() -> None:
 
         write_json(repo_root / "repo_patch.json", repo_patch)
         write_json(repo_root / "security.json", security)
+
+        # Actions permissions: PUT /repos/{owner}/{repo}/actions/permissions
+        actions_permissions = settings.get("actions_permissions")
+        if actions_permissions is not None:
+            if not isinstance(actions_permissions, dict):
+                raise SystemExit("actions_permissions must be a mapping")
+            actions_payload: dict[str, Any] = {}
+            if "enabled" in actions_permissions:
+                actions_payload["enabled"] = bool(actions_permissions["enabled"])
+            if "allowed_actions" in actions_permissions:
+                actions_payload["allowed_actions"] = actions_permissions["allowed_actions"]
+            if actions_payload:
+                write_json(repo_root / "actions_payload.json", actions_payload)
+
+        # Workflow permissions: PUT /repos/{owner}/{repo}/actions/permissions/workflow
+        workflow_permissions = settings.get("workflow_permissions")
+        if workflow_permissions is not None:
+            if not isinstance(workflow_permissions, dict):
+                raise SystemExit("workflow_permissions must be a mapping")
+            workflow_payload: dict[str, Any] = {}
+            if "default_workflow_permissions" in workflow_permissions:
+                workflow_payload["default_workflow_permissions"] = workflow_permissions[
+                    "default_workflow_permissions"
+                ]
+            if "can_approve_pull_request_reviews" in workflow_permissions:
+                workflow_payload["can_approve_pull_request_reviews"] = bool(
+                    workflow_permissions["can_approve_pull_request_reviews"]
+                )
+            if workflow_payload:
+                write_json(repo_root / "workflow_payload.json", workflow_payload)
 
     # ── Convert rulesets YAML → JSON ───────────────────────────────────
     out_rulesets_dir.mkdir(parents=True, exist_ok=True)
