@@ -4,6 +4,10 @@
 # Centralized workflow that applies .github/repository.settings.yml and
 # .github/rulesets/*.yml to a repository via the GitHub REST API.
 #
+# repository.settings.yml may contain the optional blocks `actions_permissions`
+# (enabled, allowed_actions) and `workflow_permissions`
+# (default_workflow_permissions, can_approve_pull_request_reviews).
+#
 # The Python helper script (generate_settings_payloads.py) lives in this
 # org repo — consumer repos do NOT need a local copy.
 #
@@ -111,6 +115,10 @@ jobs:
           echo "--- repo_patch.json ---"; cat repo_patch.json; echo
           echo "--- topics.json ---"; cat topics.json; echo
           echo "--- security.json ---"; cat security.json; echo
+          for f in actions_payload.json workflow_payload.json; do
+            [ -f "$f" ] || continue
+            echo "--- $f ---"; cat "$f"; echo
+          done
           echo "--- rulesets ---"
           for f in ruleset_payloads/*.json; do
             [ -f "$f" ] || continue
@@ -159,6 +167,20 @@ jobs:
             gh api --method PATCH -H "Accept: application/vnd.github+json" \
               "repos/$OWNER/$NAME" --input repo_patch.json
             echo "✅ Repository settings applied"
+          fi
+
+          # Optional blocks of repository.settings.yml: actions_permissions / workflow_permissions
+          if [ -f actions_payload.json ]; then
+            echo "⚙️ Applying Actions permissions..."
+            gh api --method PUT -H "Accept: application/vnd.github+json" \
+              "repos/$OWNER/$NAME/actions/permissions" --input actions_payload.json \
+              || echo "::warning::Could not apply Actions permissions (an organization policy may restrict them)."
+          fi
+          if [ -f workflow_payload.json ]; then
+            echo "⚙️ Applying workflow permissions..."
+            gh api --method PUT -H "Accept: application/vnd.github+json" \
+              "repos/$OWNER/$NAME/actions/permissions/workflow" --input workflow_payload.json \
+              || echo "::warning::Could not apply workflow permissions (an organization policy may restrict them)."
           fi
 
           if jq -e 'type=="array"' topics.json >/dev/null; then
@@ -218,4 +240,4 @@ jobs:
       - name: Cleanup temporary files
         if: always()
         shell: bash
-        run: rm -rf __org_tools ruleset_payloads repo_patch.json topics.json topics_payload.json security.json existing_rulesets.json
+        run: rm -rf __org_tools ruleset_payloads repo_patch.json topics.json topics_payload.json security.json actions_payload.json workflow_payload.json existing_rulesets.json
