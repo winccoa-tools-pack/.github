@@ -1,0 +1,9 @@
+name: Check changelog version
+description: Fails when CHANGELOG.md has no heading "## [<version>] - " for the version in package.json.
+
+runs:
+  using: composite
+  steps:
+    - name: Check CHANGELOG.md for the package.json version
+      shell: bash
+      run: node "${{ github.action_path }}/scripts/check-changelog-version.mjs"
