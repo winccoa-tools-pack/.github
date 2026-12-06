@@ -259,14 +259,9 @@ jobs:
           npm install --ignore-scripts
 
       - name: Generate CHANGELOG entry
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -f "scripts/generate-changelog.mjs" ]; then
-            node scripts/generate-changelog.mjs --write
-          else
-            echo "No scripts/generate-changelog.mjs found; skipping CHANGELOG generation."
-          fi
+        uses: winccoa-tools-pack/.github/.github/actions/generate-changelog@main
+        with:
+          write: 'true'
 
       - name: Commit and push changes
         shell: bash
