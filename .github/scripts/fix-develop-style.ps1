@@ -8,6 +8,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
 
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
   throw 'GitHub CLI (gh) is required.'
@@ -51,7 +52,12 @@ foreach ($repoName in $repos) {
   $fullName = if ($repoName.Contains('/')) { $repoName } else { "$Org/$repoName" }
   $summary.repos++
 
-  $rawPackage = gh api -H 'Accept: application/vnd.github.raw' "repos/$fullName/contents/package.json?ref=develop" 2>$null | Out-String
+  $rawPackage = ''
+  try {
+    $rawPackage = & gh api -H 'Accept: application/vnd.github.raw' "repos/$fullName/contents/package.json?ref=develop" 2>$null | Out-String
+  } catch {
+    $rawPackage = ''
+  }
   if ($LASTEXITCODE -ne 0 -or -not $rawPackage.Trim()) {
     Write-Output "SKIP $fullName no package.json on develop"
     $summary.skipped++
