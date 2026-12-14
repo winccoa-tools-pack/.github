@@ -480,6 +480,14 @@ jobs:
             ];
 
             const matchingRule = rules.find(r => r.prefixes.some(p => headRef.startsWith(p)));
+            const isHistoryRepairPr = Boolean(
+              matchingRule &&
+              matchingRule.type === 'bugfix' &&
+              /^bugfix\/restore-main-history-\d{8}$/.test(headRef) &&
+              /^release\/[^/]+$/.test(baseRef) &&
+              String(pr.title || '').trim() === 'fix(gitflow): restore main ancestry for release' &&
+              String(pr.body || '').includes('<!-- gitflow-history-repair -->')
+            );
 
             const errors = [];
             const warnings = [];
@@ -497,11 +505,14 @@ jobs:
                 );
               }
 
-              if (baseRef !== matchingRule.expectedBase) {
+              if (baseRef !== matchingRule.expectedBase && !isHistoryRepairPr) {
                 errors.push(
                   `Invalid target branch: ${matchingRule.type} branches must target "${matchingRule.expectedBase}", ` +
                   `but this PR targets "${baseRef}".`
                 );
+              }
+              if (isHistoryRepairPr) {
+                warnings.push('Allowing the narrowly-scoped, one-time main ancestry repair into a release branch.');
               }
 
               if (matchingRule.type === 'feature' || matchingRule.type === 'bugfix') {
