@@ -76,6 +76,12 @@ The CI/CD pipeline now includes **8 jobs**:
 > caller’s `on:` trigger must include `pull_request` with `types: [opened,
 > synchronize, reopened, edited, ready_for_review, closed]` for validation to run.
 
+The Git Flow validator also permits a narrowly-scoped, one-time history repair:
+the `bugfix/restore-main-history-YYYYMMDD` branch may target a `release/*` branch
+only when the PR title is `fix(gitflow): restore main ancestry for release` and
+the body contains the `<!-- gitflow-history-repair -->` marker. Regular bugfix
+PRs must continue to target `develop`.
+
 ### Secrets
 
 `DOCKER_USER`, `DOCKER_PASSWORD` – optional, for Docker Hub auth.
