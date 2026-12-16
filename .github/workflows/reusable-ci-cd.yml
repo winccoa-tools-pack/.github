@@ -35,6 +35,11 @@ on:
         required: false
         default: "npm run build"
         type: string
+      extension_pack:
+        description: "Validate a VS Code extension pack instead of running npm build, lint, and tests"
+        required: false
+        default: false
+        type: boolean
       enable_coverage:
         description: "Enable test coverage collection on a specific matrix cell (ubuntu + coverage_node_version)"
         required: false
@@ -126,6 +131,7 @@ jobs:
   # ────────────────────────────────────────────
   lint:
     needs: [changelog]
+    if: ${{ !inputs.extension_pack }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -145,6 +151,7 @@ jobs:
   # ────────────────────────────────────────────
   format:
     needs: [changelog]
+    if: ${{ !inputs.extension_pack }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -158,6 +165,59 @@ jobs:
         run: npm ci
       - name: Run format check
         run: npm run format:check
+
+  extension-pack:
+    name: Validate extension pack
+    needs: [changelog]
+    if: ${{ inputs.extension_pack }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      - name: Use Node.js 20.x
+        uses: actions/setup-node@v6
+        with:
+          node-version: 20.x
+      - name: Validate package metadata
+        env:
+          ENABLE_COVERAGE: ${{ inputs.enable_coverage }}
+          ENABLE_INTEGRATION_TESTS: ${{ inputs.enable_integration_tests }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$ENABLE_COVERAGE" = true ] || [ "$ENABLE_INTEGRATION_TESTS" = true ]; then
+            echo "::error::Extension packs must disable coverage and integration tests."
+            exit 1
+          fi
+          node <<'NODE'
+          const fs = require('node:fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const fail = message => { throw new Error(message); };
+          for (const field of ['name', 'publisher', 'version']) {
+            if (typeof pkg[field] !== 'string' || !pkg[field].trim()) fail(`Missing package.json ${field}`);
+          }
+          if (!pkg.engines || typeof pkg.engines.vscode !== 'string' || !pkg.engines.vscode.trim()) {
+            fail('Missing VS Code engine requirement');
+          }
+          if (!Array.isArray(pkg.extensionPack) || pkg.extensionPack.length === 0) {
+            fail('extensionPack must be a non-empty array');
+          }
+          const ids = new Set();
+          for (const id of pkg.extensionPack) {
+            if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$/i.test(id)) {
+              fail(`Invalid extension ID: ${id}`);
+            }
+            if (ids.has(id.toLowerCase())) fail(`Duplicate extension ID: ${id}`);
+            ids.add(id.toLowerCase());
+          }
+          if (lock.name !== pkg.name || lock.version !== pkg.version ||
+              !lock.packages || !lock.packages[''] ||
+              lock.packages[''].name !== pkg.name || lock.packages[''].version !== pkg.version) {
+            fail('package-lock.json does not match package.json');
+          }
+          console.log(`Validated ${ids.size} extension IDs in ${pkg.publisher}.${pkg.name}@${pkg.version}.`);
+          NODE
 
   # ────────────────────────────────────────────
   # Job 4 — Unit tests (matrix)
@@ -618,9 +678,11 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ always() }}
     needs:
+      - changelog
       - lint
       - format
       - test
+      - extension-pack
       - integration-winccoa
       - gitflow-validation
     steps:
@@ -629,9 +691,11 @@ jobs:
         run: |
           set -euo pipefail
           RESULTS=(
+            "changelog:${{ needs.changelog.result }}"
             "lint:${{ needs.lint.result }}"
             "format:${{ needs.format.result }}"
             "test:${{ needs.test.result }}"
+            "extension-pack:${{ needs['extension-pack'].result }}"
             "integration-winccoa:${{ needs['integration-winccoa'].result }}"
             "gitflow-validation:${{ needs['gitflow-validation'].result }}"
           )
@@ -649,6 +713,10 @@ jobs:
                 ;;
             esac
           done
+          if [ "${{ inputs.extension_pack }}" = "true" ] && [ "${{ needs['extension-pack'].result }}" != "success" ]; then
+            echo "::error::Extension pack validation did not succeed."
+            FAIL=1
+          fi
           if [ "$FAIL" -ne 0 ]; then
             exit 1
           fi
