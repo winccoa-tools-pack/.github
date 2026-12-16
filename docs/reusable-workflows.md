@@ -51,6 +51,7 @@ with `uses: winccoa-tools-pack/.github/.github/workflows/<file>@main`.
 | Input | Type | Default | Description |
 |---|---|---|---|
 | `build_command` | string | `npm run build` | Build command to execute |
+| `extension_pack` | boolean | `false` | Validate extension-pack metadata instead of npm lint, format, build and unit tests; requires integration tests and coverage disabled |
 | `enable_coverage` | boolean | `false` | Collect coverage on one matrix cell |
 | `coverage_node_version` | string | `25.x` | Node version for coverage |
 | `enable_xvfb` | boolean | `false` | Set up Xvfb on Linux (VS Code extensions) |
@@ -71,6 +72,11 @@ The CI/CD pipeline now includes **8 jobs**:
 6. **gitflow-validation** — Git Flow branch naming + Conventional Commits (PR only)
 7. **remind-branch-deletion** — Comment reminder on merged PRs (PR closed + merged)
 8. **required** — Gate job for branch protection
+
+For a VS Code extension pack with no build or test scripts, set
+`extension_pack: true` and `enable_integration_tests: false`. The workflow
+validates the manifest, extension IDs and lockfile, while retaining the
+changelog and Git Flow checks. Coverage must remain disabled.
 
 > **Note**: Jobs 6–7 replace the per-repo `gitflow-validation.yml` workflow. The
 > caller’s `on:` trigger must include `pull_request` with `types: [opened,
