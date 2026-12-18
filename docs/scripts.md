@@ -77,30 +77,48 @@ operations; each apply run repeats the search and rechecks each PR immediately
 before modifying it. Apply requires permission to label or close the target PRs.
 
 For ongoing detection, repositories can call
-[`reusable-label-obsolete-dependabot.yml`](../.github/workflows/reusable-label-obsolete-dependabot.yml)
-from an `issue_comment` workflow. It labels matching new or edited Dependabot
-comments; it does not scan existing comments or close PRs. Use `--label --apply`
-once to backfill existing matches. The activity page can then show and filter the
-`dependabot/config-entry-deleted` label.
+[`reusable-label-activities-check.yml`](../.github/workflows/reusable-label-activities-check.yml).
+It manages these labels on open PRs:
+
+- `merge-conflict` reflects GitHub's mergeability status and is removed when
+  GitHub reports the conflict resolved. If mergeability is unknown, the label
+  is left unchanged and the workflow emits a warning.
+- `auto-merge/ci-pause-reported` means the organization bot reported that the
+  auto-merge countdown was paused because CI checks failed.
+- `dependabot/config-entry-deleted` means Dependabot reported the deleted entry.
+
+The comment-based labels are historical signals, not current status: the
+workflow does not remove them automatically. A scheduled scan can add a label
+again after manual removal if the matching comment remains. The workflow never
+closes PRs. Scheduled or manually dispatched runs scan open PRs and existing
+comments; PR events and trusted bot comments update individual PRs. The activity
+page can display and filter the labels.
 
 After publishing the reusable workflow, add this caller to the default branch
 of each repository to monitor:
 
 ```yaml
-name: Label obsolete Dependabot PR
+name: Label PR activity
 on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
   issue_comment:
     types: [created, edited]
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
 permissions:
   issues: write
   pull-requests: read
 jobs:
   label:
-    uses: winccoa-tools-pack/.github/.github/workflows/reusable-label-obsolete-dependabot.yml@main
+    uses: winccoa-tools-pack/.github/.github/workflows/reusable-label-activities-check.yml@main
 ```
 
-The workflow creates the label if it is missing. It does not automatically
-remove labels if an old comment is deleted.
+The workflow creates missing labels. The scheduled scan is needed to notice
+changes to base branches and to backfill existing comments. The caller must be
+present on the repository's default branch for scheduled and comment events.
+It uses `pull_request_target` without checking out or executing PR code.
 
 ## `fix-develop-style.ps1`
 
