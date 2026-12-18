@@ -6,11 +6,12 @@ repository's root in PowerShell. They require the GitHub CLI (`gh`) and an
 authenticated account (`gh auth login`) with access to the selected repositories.
 Check the active account with `gh auth status` before making changes.
 
-Unless `-Repo` is supplied, the PowerShell scripts query up to 100 non-archived
-repositories in `winccoa-tools-pack`; `-Org` changes that organization. `-Repo`
+Unless stated otherwise, without `-Repo` the PowerShell scripts query up to 100
+non-archived repositories in `winccoa-tools-pack`; `-Org` changes that organization. `-Repo`
 accepts repository names or `owner/repo` names and is preferable for a pilot.
-The PR scripts inspect at most 100 open PRs **per repository**, before filtering:
-their output is not necessarily a complete organization-wide inventory.
+Unless stated otherwise, the PR scripts inspect at most 100 open PRs **per
+repository**, before filtering: their output is not necessarily a complete
+organization-wide inventory.
 
 ## `pr-status.ps1`
 
@@ -50,6 +51,74 @@ branch, conflicts, or changes-requested reviews, and it neither enables
 auto-merge nor merges PRs. It matches authors via `app/dependabot`, applies the
 limits described above, and can stop on an error without finishing the inventory.
 An approval is not evidence that a human reviewed the change.
+
+## `cleanup-obsolete-dependabot-prs.ps1`
+
+Finds open Dependabot PRs with the specific Dependabot comment stating that
+their configuration entry was deleted. GitHub search is used to find candidates;
+each candidate's current state, author and bot comment are verified separately.
+Search indexing and account access can limit results. A failed or incomplete
+search aborts before any changes. The default is a dry run. This script uses
+organization-wide search rather than a repository list; its optional `-Repo`
+accepts a repository name within `-Org`, not an `owner/repo` name.
+
+```powershell
+.\.github\scripts\cleanup-obsolete-dependabot-prs.ps1 --dry-run
+.\.github\scripts\cleanup-obsolete-dependabot-prs.ps1 -Repo 'vscode-winccoa-ctrllang' --dry-run
+# After reviewing the result, label the matching PRs:
+.\.github\scripts\cleanup-obsolete-dependabot-prs.ps1 --label --apply
+# Or close matching PRs without deleting branches:
+.\.github\scripts\cleanup-obsolete-dependabot-prs.ps1 --apply
+```
+
+`--aply` is accepted as an alias for `--apply`. PowerShell's `-DryRun`,
+`-Apply` and `-Label` forms are also supported. Label and close are separate
+operations; each apply run repeats the search and rechecks each PR immediately
+before modifying it. Apply requires permission to label or close the target PRs.
+
+For ongoing detection, repositories can call
+[`reusable-label-activities-check.yml`](../.github/workflows/reusable-label-activities-check.yml).
+It manages these labels on open PRs:
+
+- `merge-conflict` reflects GitHub's mergeability status and is removed when
+  GitHub reports the conflict resolved. If mergeability is unknown, the label
+  is left unchanged and the workflow emits a warning.
+- `auto-merge/ci-pause-reported` means the organization bot reported that the
+  auto-merge countdown was paused because CI checks failed.
+- `dependabot/config-entry-deleted` means Dependabot reported the deleted entry.
+
+The comment-based labels are historical signals, not current status: the
+workflow does not remove them automatically. A scheduled scan can add a label
+again after manual removal if the matching comment remains. The workflow never
+closes PRs. Scheduled or manually dispatched runs scan open PRs and existing
+comments; PR events and trusted bot comments update individual PRs. The activity
+page can display and filter the labels.
+
+After publishing the reusable workflow, add this caller to the default branch
+of each repository to monitor:
+
+```yaml
+name: Label PR activity
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+  issue_comment:
+    types: [created, edited]
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  issues: write
+  pull-requests: read
+jobs:
+  label:
+    uses: winccoa-tools-pack/.github/.github/workflows/reusable-label-activities-check.yml@main
+```
+
+The workflow creates missing labels. The scheduled scan is needed to notice
+changes to base branches and to backfill existing comments. The caller must be
+present on the repository's default branch for scheduled and comment events.
+It uses `pull_request_target` without checking out or executing PR code.
 
 ## `fix-develop-style.ps1`
 
