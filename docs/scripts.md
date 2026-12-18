@@ -6,11 +6,12 @@ repository's root in PowerShell. They require the GitHub CLI (`gh`) and an
 authenticated account (`gh auth login`) with access to the selected repositories.
 Check the active account with `gh auth status` before making changes.
 
-Unless `-Repo` is supplied, the PowerShell scripts query up to 100 non-archived
-repositories in `winccoa-tools-pack`; `-Org` changes that organization. `-Repo`
+Unless stated otherwise, without `-Repo` the PowerShell scripts query up to 100
+non-archived repositories in `winccoa-tools-pack`; `-Org` changes that organization. `-Repo`
 accepts repository names or `owner/repo` names and is preferable for a pilot.
-The PR scripts inspect at most 100 open PRs **per repository**, before filtering:
-their output is not necessarily a complete organization-wide inventory.
+Unless stated otherwise, the PR scripts inspect at most 100 open PRs **per
+repository**, before filtering: their output is not necessarily a complete
+organization-wide inventory.
 
 ## `pr-status.ps1`
 
@@ -50,6 +51,56 @@ branch, conflicts, or changes-requested reviews, and it neither enables
 auto-merge nor merges PRs. It matches authors via `app/dependabot`, applies the
 limits described above, and can stop on an error without finishing the inventory.
 An approval is not evidence that a human reviewed the change.
+
+## `cleanup-obsolete-dependabot-prs.ps1`
+
+Finds open Dependabot PRs with the specific Dependabot comment stating that
+their configuration entry was deleted. GitHub search is used to find candidates;
+each candidate's current state, author and bot comment are verified separately.
+Search indexing and account access can limit results. A failed or incomplete
+search aborts before any changes. The default is a dry run. This script uses
+organization-wide search rather than a repository list; its optional `-Repo`
+accepts a repository name within `-Org`, not an `owner/repo` name.
+
+```powershell
+.\.github\scripts\cleanup-obsolete-dependabot-prs.ps1 --dry-run
+.\.github\scripts\cleanup-obsolete-dependabot-prs.ps1 -Repo 'vscode-winccoa-ctrllang' --dry-run
+# After reviewing the result, label the matching PRs:
+.\.github\scripts\cleanup-obsolete-dependabot-prs.ps1 --label --apply
+# Or close matching PRs without deleting branches:
+.\.github\scripts\cleanup-obsolete-dependabot-prs.ps1 --apply
+```
+
+`--aply` is accepted as an alias for `--apply`. PowerShell's `-DryRun`,
+`-Apply` and `-Label` forms are also supported. Label and close are separate
+operations; each apply run repeats the search and rechecks each PR immediately
+before modifying it. Apply requires permission to label or close the target PRs.
+
+For ongoing detection, repositories can call
+[`reusable-label-obsolete-dependabot.yml`](../.github/workflows/reusable-label-obsolete-dependabot.yml)
+from an `issue_comment` workflow. It labels matching new or edited Dependabot
+comments; it does not scan existing comments or close PRs. Use `--label --apply`
+once to backfill existing matches. The activity page can then show and filter the
+`dependabot/config-entry-deleted` label.
+
+After publishing the reusable workflow, add this caller to the default branch
+of each repository to monitor:
+
+```yaml
+name: Label obsolete Dependabot PR
+on:
+  issue_comment:
+    types: [created, edited]
+permissions:
+  issues: write
+  pull-requests: read
+jobs:
+  label:
+    uses: winccoa-tools-pack/.github/.github/workflows/reusable-label-obsolete-dependabot.yml@main
+```
+
+The workflow creates the label if it is missing. It does not automatically
+remove labels if an old comment is deleted.
 
 ## `fix-develop-style.ps1`
 
