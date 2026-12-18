@@ -53,7 +53,7 @@ with `uses: winccoa-tools-pack/.github/.github/workflows/<file>@main`.
 | `build_command` | string | `npm run build` | Build command to execute |
 | `extension_pack` | boolean | `false` | Validate extension-pack metadata instead of npm lint, format, build and unit tests; requires integration tests and coverage disabled |
 | `enable_coverage` | boolean | `false` | Collect coverage on one matrix cell |
-| `coverage_node_version` | string | `25.x` | Node version for coverage |
+| `coverage_node_version` | string | `26.x` | Node version for coverage; must match the test matrix when coverage is enabled |
 | `enable_xvfb` | boolean | `false` | Set up Xvfb on Linux (VS Code extensions) |
 | `enable_integration_tests` | boolean | `true` | Run WinCC OA Docker integration tests |
 | `integration_test_command` | string | _(empty)_ | Command inside Docker container |
@@ -67,7 +67,7 @@ The CI/CD pipeline now includes **8 jobs**:
 1. **changelog** — Verify CHANGELOG.md for release/hotfix PRs
 2. **lint** — ESLint + markdown lint
 3. **format** — Prettier format check
-4. **test** — Unit tests (2 OS × 4 Node versions matrix)
+4. **test** — Unit tests (Ubuntu and Windows with Node 26.x)
 5. **integration-winccoa** — WinCC OA Docker integration tests
 6. **gitflow-validation** — Git Flow branch naming + Conventional Commits (PR only)
 7. **remind-branch-deletion** — Comment reminder on merged PRs (PR closed + merged)

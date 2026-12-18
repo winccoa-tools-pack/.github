@@ -46,9 +46,9 @@ on:
         default: false
         type: boolean
       coverage_node_version:
-        description: "Node.js version used for coverage collection"
+        description: "Node.js version used for coverage collection (must match the test matrix)"
         required: false
-        default: "25.x"
+        default: "26.x"
         type: string
       enable_xvfb:
         description: "Set up Xvfb virtual display for Linux tests (required for VS Code extensions)"
@@ -229,22 +229,18 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-# node-version list contains all our supported node version
-# to eliminate count of allocated runners, keep this list small
-# here ere offcial node supported versions: https://nodejs.org/en/about/previous-releases
-# 22 is still supported in maintanance, but to decrease consts and waititng periods - I will remove it from our CI-CD
-        node-version: [24.x, 25.x]
-        exclude:
-          # Node 24.x is currently flaky on Windows for VS Code extension tests in CI.
-          # Keep Windows coverage on the latest stable (25.x) while retaining 24.x coverage on Ubuntu.
-          - os: windows-latest
-            node-version: 24.x
+        node-version: [26.x]
     env:
       CI: true
       # Cache location for VS Code downloads used by `vscode-test`.
       # This reduces flakiness from transient download failures (e.g., ECONNRESET).
       VSCODE_TEST_CACHE_PATH: ${{ github.workspace }}/.vscode-test
     steps:
+      - name: Validate coverage Node.js version
+        if: ${{ inputs.enable_coverage && runner.os == 'Linux' && inputs.coverage_node_version != matrix.node-version }}
+        run: |
+          echo "::error::coverage_node_version must match a Node.js version in the test matrix."
+          exit 1
       - name: Checkout repository
         uses: actions/checkout@v6
       - name: Use Node.js ${{ matrix.node-version }}
