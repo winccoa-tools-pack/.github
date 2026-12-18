@@ -46,6 +46,12 @@ with `uses: winccoa-tools-pack/.github/.github/workflows/<file>@main`.
 
 ## 1. CI/CD Pipeline – `reusable-ci-cd.yml`
 
+For ordinary pull requests, a new run cancels an older run of this reusable
+pipeline for the same PR and caller workflow. PR-closed events, release/hotfix
+PRs, pushes and manual runs use separate groups, so they do not cancel each
+other. The caller should invoke this reusable workflow only once per run and
+must not use the `reusable-ci-v1-` concurrency group prefix itself.
+
 ### Inputs
 
 | Input | Type | Default | Description |
