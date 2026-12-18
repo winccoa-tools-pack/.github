@@ -29,6 +29,7 @@ This `.github` repository provides:
 - The **Triage Guide**
 - Shared governance rules
 - Documentation for community processes
+- [Maintenance scripts and Dependabot automation guidance](./docs/scripts.md)
 
 It acts as the **central hub** for collaboration across all child repositories.
 
