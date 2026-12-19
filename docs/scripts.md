@@ -13,6 +13,25 @@ Unless stated otherwise, the PR scripts inspect at most 100 open PRs **per
 repository**, before filtering: their output is not necessarily a complete
 organization-wide inventory.
 
+## `generate-branch-ci.mjs`
+
+Generates a public-only snapshot of `main` and `develop` heads and the latest
+run per workflow for that exact branch and commit, including manual and other
+events. Archived repositories are included; missing branches and branches with
+no runs are distinct. The output includes event types, workflow names and links,
+not just CI workflows. Private
+repositories are excluded even when the token can access them. API errors stop
+generation rather than producing a partial snapshot.
+
+```powershell
+$env:GITHUB_TOKEN = gh auth token
+node .\.github\scripts\generate-branch-ci.mjs branch-ci.json
+```
+
+The website's activity page generates this file during deployment. Its snapshot
+can become stale until the next deployment; it is not a live check or a
+branch-protection verdict.
+
 ## `pr-status.ps1`
 
 Reports open PRs, their review and merge states, and selected failed check
