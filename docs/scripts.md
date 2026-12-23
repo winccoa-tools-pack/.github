@@ -113,8 +113,9 @@ closes PRs. Scheduled or manually dispatched runs scan open PRs and existing
 comments; PR events and trusted bot comments update individual PRs. The activity
 page can display and filter the labels.
 
-After publishing the reusable workflow, add this caller to the default branch
-of each repository to monitor:
+For the existing label-only workflow, use a published release tag in the caller
+on the default branch of each repository to monitor. Replace `<RELEASE_TAG>`
+below with an actual published tag; do not use `main`:
 
 ```yaml
 name: Label PR activity
@@ -131,13 +132,41 @@ permissions:
   pull-requests: read
 jobs:
   label:
-    uses: winccoa-tools-pack/.github/.github/workflows/reusable-label-activities-check.yml@main
+    uses: winccoa-tools-pack/.github/.github/workflows/reusable-label-activities-check.yml@<RELEASE_TAG>
 ```
 
 The workflow creates missing labels. The scheduled scan is needed to notice
 changes to base branches and to backfill existing comments. The caller must be
 present on the repository's default branch for scheduled and comment events.
 It uses `pull_request_target` without checking out or executing PR code.
+
+### Bot-based activity workflow
+
+The separate [`reusable-label-activities-check-v2.yml`](../.github/workflows/reusable-label-activities-check-v2.yml)
+preserves the label-only workflow for existing callers. Once a release containing
+v2 is published, a caller can select its published tag and pass the bot secret:
+
+```yaml
+permissions: {}
+jobs:
+  label:
+    uses: winccoa-tools-pack/.github/.github/workflows/reusable-label-activities-check-v2.yml@<RELEASE_TAG>
+    secrets: inherit
+```
+
+Keep the event triggers and schedule shown above. The organization GitHub App
+must be installed on the caller repository with Issues and Pull requests write
+permissions. Set the `BOT_CLIENT_ID` Actions variable and make the
+`BOT_PRIVATE_KEY` secret available to the caller. Missing credentials or API
+permissions fail the workflow; no owner role or fallback token is used.
+
+V2 also closes an open Dependabot PR when the exact, unedited deleted-entry
+message is current. To avoid closing on an old comment, the workflow requires
+GitHub timeline evidence that the current head was force-pushed before the
+message, no later reopen, and no subsequent PR update. It rechecks the PR before
+closing. PRs without this evidence are left open with a warning and may still
+receive the historical label; review them manually. Scheduled and manual runs
+also inspect existing comments. No PR code is checked out or executed.
 
 ## `fix-develop-style.ps1`
 
