@@ -1,0 +1,157 @@
+name: Label PR activity and close verified obsolete Dependabot PRs
+
+on:
+  workflow_call:
+    secrets:
+      BOT_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: pr-activity-labels-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  label:
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request != null &&
+      (github.event.comment.user.login == 'dependabot[bot]' ||
+      github.event.comment.user.login == 'winccoa-tools-pack-bot[bot]'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create organization bot token
+        id: bot
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-pull-requests: write
+      - name: Reconcile PR activity
+        uses: actions/github-script@v8
+        with:
+          github-token: ${{ steps.bot.outputs.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const obsoleteMessage = "The dependabot.yml entry that created this PR has been deleted so this PR can't be recreated. Please close the PR so Dependabot can create a new one with the current dependabot.yml.";
+            const pausedMessage = '**Auto-merge countdown PAUSED**: CI checks are not passing.';
+            const definitions = {
+              'merge-conflict': { color: 'd73a4a', description: 'This pull request has merge conflicts.' },
+              'auto-merge/ci-pause-reported': { color: 'fbca04', description: 'The automation reported that the auto-merge countdown was paused because CI checks failed.' },
+              'dependabot/config-entry-deleted': { color: 'd93f0b', description: 'Dependabot cannot recreate this PR because its configuration entry was deleted.' }
+            };
+
+            async function addLabel(number, name, labels) {
+              if (labels.has(name)) return;
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                try {
+                  await github.rest.issues.createLabel({ owner, repo, name, ...definitions[name] });
+                } catch (createError) {
+                  if (createError.status !== 422) throw createError;
+                  await github.rest.issues.getLabel({ owner, repo, name });
+                }
+              }
+              await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels: [name] });
+              labels.add(name);
+            }
+
+            async function closeIfVerified(pr, comments) {
+              if (pr.user.login !== 'dependabot[bot]') return false;
+              const comment = comments.find(item =>
+                item.user.login === 'dependabot[bot]' &&
+                item.body.trim() === obsoleteMessage &&
+                item.created_at === item.updated_at
+              );
+              if (!comment) return false;
+              const commentTime = Date.parse(comment.created_at);
+              const updatedTime = Date.parse(pr.updated_at);
+              if (!Number.isFinite(commentTime) || !Number.isFinite(updatedTime) || updatedTime > commentTime) {
+                core.warning(`Not closing #${pr.number}: the message is stale or its timestamps are unavailable.`);
+                return false;
+              }
+              const events = await github.paginate(github.rest.issues.listEventsForTimeline, {
+                owner, repo, issue_number: pr.number, per_page: 100
+              });
+              const pushes = events.filter(event => event.event === 'head_ref_force_pushed');
+              const latestPush = pushes.reduce((latest, event) =>
+                !latest || event.created_at > latest.created_at ? event : latest, null);
+              if (!latestPush || latestPush.commit_id !== pr.head.sha ||
+                  pushes.some(event => !Number.isFinite(Date.parse(event.created_at))) ||
+                  Date.parse(latestPush.created_at) >= commentTime ||
+                  events.some(event => event.event === 'reopened' &&
+                    (!Number.isFinite(Date.parse(event.created_at)) || Date.parse(event.created_at) >= commentTime))) {
+                core.warning(`Not closing #${pr.number}: the current head or reopen history cannot be verified against the message.`);
+                return false;
+              }
+              const { data: currentComment } = await github.rest.issues.getComment({ owner, repo, comment_id: comment.id });
+              if (currentComment.user.login !== 'dependabot[bot]' || currentComment.body.trim() !== obsoleteMessage ||
+                  currentComment.created_at !== comment.created_at || currentComment.updated_at !== comment.updated_at) {
+                core.warning(`Not closing #${pr.number}: the comment changed during reconciliation.`);
+                return false;
+              }
+              const { data: current } = await github.rest.pulls.get({ owner, repo, pull_number: pr.number });
+              if (current.state !== 'open' || current.user.login !== 'dependabot[bot]' ||
+                  current.head.sha !== pr.head.sha || current.updated_at !== pr.updated_at) {
+                core.warning(`Not closing #${pr.number}: the pull request changed during reconciliation.`);
+                return false;
+              }
+              await github.rest.pulls.update({ owner, repo, pull_number: pr.number, state: 'closed' });
+              core.info(`Closed verified obsolete Dependabot PR #${pr.number}.`);
+              return true;
+            }
+
+            async function reconcile(number, comments) {
+              let pr;
+              for (let attempt = 0; attempt < 3; attempt++) {
+                ({ data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number }));
+                if (pr.state !== 'open') return;
+                if (pr.mergeable !== null) break;
+                if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 2000));
+              }
+              const labels = new Set(pr.labels.map(label => label.name));
+              if (await closeIfVerified(pr, comments)) {
+                await addLabel(number, 'dependabot/config-entry-deleted', labels);
+                return;
+              }
+              if (pr.mergeable === false) {
+                await addLabel(number, 'merge-conflict', labels);
+              } else if (pr.mergeable === true && labels.has('merge-conflict')) {
+                try {
+                  await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name: 'merge-conflict' });
+                } catch (error) {
+                  if (error.status !== 404) throw error;
+                }
+              } else if (pr.mergeable === null) {
+                core.warning(`Mergeability is still unknown for #${number}; retaining its merge-conflict label.`);
+              }
+              for (const comment of comments) {
+                if (pr.user.login === 'dependabot[bot]' &&
+                    comment.user.login === 'dependabot[bot]' &&
+                    comment.body.includes(obsoleteMessage)) {
+                  await addLabel(number, 'dependabot/config-entry-deleted', labels);
+                }
+                if (comment.user.login === 'winccoa-tools-pack-bot[bot]' &&
+                    comment.body.includes(pausedMessage)) {
+                  await addLabel(number, 'auto-merge/ci-pause-reported', labels);
+                }
+              }
+            }
+
+            if (context.eventName === 'issue_comment') {
+              await reconcile(context.payload.issue.number, [context.payload.comment]);
+            } else if (context.eventName === 'pull_request_target') {
+              await reconcile(context.payload.pull_request.number, []);
+            } else {
+              const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
+              for (const pr of prs) {
+                const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: pr.number, per_page: 100 });
+                await reconcile(pr.number, comments);
+              }
+            }
