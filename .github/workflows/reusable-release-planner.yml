@@ -177,18 +177,35 @@ jobs:
               { owner, repo, state: 'open', base: e.TARGET, per_page: 100 });
             const rel = open.filter(p => /^release\/v\d+\.\d+\.\d+$/.test(p.head.ref));
             const hot = open.filter(p => /^hotfix\/v/.test(p.head.ref));
-            const bumpOf = p => {
-              const v = p.head.ref.replace('release/v', '').split('.').map(Number);
-              return v[0] > cur[0] ? 'major' : v[1] > cur[1] ? 'minor' : 'patch';
-            };
-
             let action; let supersedes = [];
             if (effective === 'none') action = 'none';
             else if (hot.length) action = 'blocked-by-hotfix';
             else if (rel.length) {
-              const highest = Math.max(...rel.map(p => rank[bumpOf(p)]));
-              if (rank[effective] > highest) { action = 'supersede'; supersedes = rel.map(p => p.number); }
-              else action = 'keep-existing';
+              const existingVersions = rel.map(p => {
+                const raw = p.head.ref.replace(/^release\/v/, '');
+                const parts = /^([0-9]+)\.([0-9]+)\.([0-9]+)$/.exec(raw);
+                return parts ? `${Number(parts[1])}.${Number(parts[2])}.${Number(parts[3])}` : '';
+              });
+              const compareSemver = (a, b) => {
+                const av = a.split('.').map(Number); const bv = b.split('.').map(Number);
+                for (let i = 0; i < 3; i++) if (av[i] !== bv[i]) return av[i] > bv[i] ? 1 : -1;
+                return 0;
+              };
+              const lower = rel.filter((p, i) => existingVersions[i] && compareSemver(existingVersions[i], next) < 0);
+              const higher = rel.filter((p, i) => existingVersions[i] && compareSemver(existingVersions[i], next) > 0);
+              const equal = rel.filter((p, i) => existingVersions[i] && compareSemver(existingVersions[i], next) === 0);
+
+              if (lower.length) {
+                action = 'supersede';
+                supersedes = rel.map(p => p.number);
+              } else if (higher.length) {
+                action = 'keep-existing';
+              } else if (equal.length) {
+                action = 'refresh-existing';
+              } else {
+                action = 'supersede';
+                supersedes = rel.map(p => p.number);
+              }
             } else action = 'create';
 
             // Decide on the raw bump: on 0.x a breaking change maps to a minor version but must never be released automatically.
@@ -213,7 +230,7 @@ jobs:
   create:
     name: Create release branch + PR
     needs: plan
-    if: ${{ !inputs.dry_run && (needs.plan.outputs.action == 'create' || needs.plan.outputs.action == 'supersede') }}
+    if: ${{ !inputs.dry_run && (needs.plan.outputs.action == 'create' || needs.plan.outputs.action == 'refresh-existing' || needs.plan.outputs.action == 'supersede') }}
     permissions:
       contents: write
       pull-requests: write
