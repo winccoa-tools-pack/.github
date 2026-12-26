@@ -216,6 +216,7 @@ jobs:
 
             core.setOutput('kind', kind);
             core.setOutput('version', version);
+            core.setOutput('branch_existed', branchExists ? 'true' : 'false');
             core.setOutput('base_branch', baseBranch);
             core.setOutput('target_branch', targetBranch);
             core.setOutput('branch', releaseBranch);
@@ -226,6 +227,46 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ steps.branch.outputs.branch }}
+
+      # Refresh an existing generated release branch from the unreleased base.
+      - name: Refresh existing release branch
+        if: ${{ steps.branch.outputs.branch_existed == 'true' }}
+        shell: bash
+        env:
+          BASE_BRANCH: ${{ steps.branch.outputs.base_branch }}
+          RELEASE_BRANCH: ${{ steps.branch.outputs.branch }}
+        run: |
+          set -euo pipefail
+
+          git fetch origin "${BASE_BRANCH}" "${RELEASE_BRANCH}"
+
+          set +e
+          git merge --no-ff "origin/${BASE_BRANCH}" -m "chore(release): sync ${BASE_BRANCH} into ${RELEASE_BRANCH}"
+          merge_status=$?
+          set -e
+
+          if [ "${merge_status}" -ne 0 ]; then
+            conflicts="$(git diff --name-only --diff-filter=U)"
+            if [ -n "${conflicts}" ]; then
+              unexpected="$(printf '%s\n' "${conflicts}" | grep -Ev '^(package\.json|package-lock\.json|CHANGELOG\.md)$' || true)"
+              if [ -n "${unexpected}" ]; then
+                echo "::error::Cannot refresh ${RELEASE_BRANCH}: merge conflicts outside generated release files:"
+                printf '%s\n' "${unexpected}"
+                exit 1
+              fi
+
+              for file in package.json package-lock.json CHANGELOG.md; do
+                if printf '%s\n' "${conflicts}" | grep -Fxq "${file}"; then
+                  git checkout --ours -- "${file}"
+                  git add -- "${file}"
+                fi
+              done
+              git -c core.editor=true merge --continue
+            else
+              echo "::error::git merge failed without unresolved conflicts"
+              exit "${merge_status}"
+            fi
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
