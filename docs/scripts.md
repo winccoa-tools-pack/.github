@@ -151,13 +151,15 @@ permissions: {}
 jobs:
   label:
     uses: winccoa-tools-pack/.github/.github/workflows/reusable-label-activities-check-v2.yml@<RELEASE_TAG>
-    secrets: inherit
+    secrets:
+      BOT_PRIVATE_KEY: ${{ secrets.BOT_PRIVATE_KEY }}
 ```
 
 Keep the event triggers and schedule shown above. The organization GitHub App
 must be installed on the caller repository with Issues and Pull requests write
 permissions. Set the `BOT_CLIENT_ID` Actions variable and make the
-`BOT_PRIVATE_KEY` secret available to the caller. Missing credentials or API
+`BOT_PRIVATE_KEY` secret available to the caller. Only this required secret
+should be passed to the reusable workflow. Missing credentials or API
 permissions fail the workflow; no owner role or fallback token is used.
 
 V2 also closes an open Dependabot PR when the exact, unedited deleted-entry
