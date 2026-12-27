@@ -238,6 +238,8 @@ jobs:
         run: |
           set -euo pipefail
 
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin "${BASE_BRANCH}" "${RELEASE_BRANCH}"
 
           set +e
