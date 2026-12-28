@@ -364,6 +364,15 @@ repository via the GitHub REST API. The Python helper script
 (`generate_settings_payloads.py`) lives in this org repo — consumer repos do
 **not** need a local copy of the script.
 
+The workflow also manages event policies from
+`.github/actions/event-policies/*.json` in public repositories. Each policy must
+target one explicit workflow path and contain only a `restrict_action_events`
+rule. Existing matching repository policies are reused; conflicting policies
+stop the workflow rather than being overwritten. Organization and actor
+policies are not modified. Private repositories are skipped for these public
+event exceptions. Dry-run validates and prints the requested policies without
+calling the policy API.
+
 ### Inputs
 
 | Input | Type | Default | Description |
@@ -385,6 +394,7 @@ on:
     paths:
       - ".github/repository.settings.yml"
       - ".github/rulesets/**"
+      - ".github/actions/event-policies/**"
   workflow_dispatch:
     inputs:
       mode:

@@ -212,6 +212,14 @@ payloads are not necessarily removed. It does not apply the payloads itself.
 See [reusable workflows](./reusable-workflows.md)
 for the caller and apply workflow.
 
+## `manage_actions_event_policies.py`
+
+The settings workflow uses this Python 3.10+ helper to validate and reconcile
+`.github/actions/event-policies/*.json`. `--mode dry-run` only prints validated
+policies; `--mode apply` uses the GitHub API and requires an administrator token.
+Only active event-only policies for an explicit workflow are supported; actor
+policies are not changed. Private repositories are skipped.
+
 ## Reducing Dependabot maintenance
 
 The workspace already contains different Dependabot workflows. For example,
