@@ -3,6 +3,7 @@
 #
 # Centralized workflow that applies .github/repository.settings.yml and
 # .github/rulesets/*.yml to a repository via the GitHub REST API.
+# Scoped Actions event policies are read from .github/actions/event-policies/*.json.
 #
 # repository.settings.yml may contain the optional blocks `actions_permissions`
 # (enabled, allowed_actions) and `workflow_permissions`
@@ -24,6 +25,7 @@
 #       paths:
 #         - ".github/repository.settings.yml"
 #         - ".github/rulesets/**"
+#         - ".github/actions/event-policies/**"
 #     workflow_dispatch:
 #       inputs:
 #         mode:
@@ -78,6 +80,10 @@ jobs:
             -H "Accept: application/vnd.github.raw+json" \
             "repos/winccoa-tools-pack/.github/contents/.github/scripts/generate_settings_payloads.py?ref=main" \
             > __org_tools/generate_settings_payloads.py
+          gh api \
+            -H "Accept: application/vnd.github.raw+json" \
+            "repos/winccoa-tools-pack/.github/contents/.github/scripts/manage_actions_event_policies.py?ref=main" \
+            > __org_tools/manage_actions_event_policies.py
           echo "✅ Downloaded generate_settings_payloads.py from org repo"
 
       # ── 3. Generate JSON payloads ──
@@ -150,6 +156,16 @@ jobs:
 
           # Rulesets endpoint also requires admin access
           gh api -H "Accept: application/vnd.github+json" "repos/$OWNER/$NAME/rulesets" >/dev/null
+
+      - name: Manage Actions event policies
+        if: ${{ inputs.mode == 'dry-run' || inputs.mode == 'apply' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.REPO_ADMIN_TOKEN != '' && secrets.REPO_ADMIN_TOKEN || github.token }}
+          REPO: ${{ github.repository }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          python3 __org_tools/manage_actions_event_policies.py --repo-root . --repo "$REPO" --mode "$MODE"
 
       # ── 6. Apply repository settings ──
       - name: Apply repository settings
