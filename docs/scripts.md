@@ -170,6 +170,10 @@ closing. PRs without this evidence are left open with a warning and may still
 receive the historical label; review them manually. Scheduled and manual runs
 also inspect existing comments. No PR code is checked out or executed.
 
+Activity runs are serialized per repository, including scheduled scans. The
+queue holds up to 100 pending runs; further runs are canceled if it fills.
+The next successful scheduled scan reconciles open PRs and existing comments.
+
 ## `fix-develop-style.ps1`
 
 Finds npm style-fix commands in the selected repositories' `develop` branches.
