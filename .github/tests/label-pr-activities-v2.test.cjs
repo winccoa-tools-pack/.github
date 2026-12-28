@@ -8,6 +8,14 @@ const script = workflow.split('          script: |\n')[1].split('\n').map(line =
 const execute = new (Object.getPrototypeOf(async function () {}).constructor)('github', 'context', 'core', 'setTimeout', script);
 const obsolete = "The dependabot.yml entry that created this PR has been deleted so this PR can't be recreated. Please close the PR so Dependabot can create a new one with the current dependabot.yml.";
 
+test('queues activity runs without cancelling the running reconciliation', () => {
+  const concurrency = workflow.match(/^concurrency:\n((?:  .*\n)+)/m);
+  assert.ok(concurrency, 'missing workflow concurrency configuration');
+  assert.match(concurrency[1], /^  group: pr-activity-labels-\$\{\{ github\.repository \}\}$/m);
+  assert.match(concurrency[1], /^  cancel-in-progress: false$/m);
+  assert.match(concurrency[1], /^  queue: max$/m);
+});
+
 function fixture({ event = 'issue_comment', author = 'dependabot[bot]', commentAuthor = 'dependabot[bot]', body = obsolete } = {}) {
   const calls = [], warnings = [];
   const pr = {
